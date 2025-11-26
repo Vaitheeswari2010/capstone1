@@ -166,44 +166,56 @@ with st.form("New log form 😇"):
     submitted = st.form_submit_button("Predict Stop Outcome & Violation")
 
     if submitted:
-        # ---------- Convert inputs ----------
+
+        # ---------- Convert ----------
         search_conducted_val = int(search_conducted)
         stop_duration_val = int(stop_duration)
         drugs_related_stop_val = 1 if drugs_related_stop == "Yes" else 0
 
-        # Combine date and time
+        # Combine date & time
         stop_datetime = datetime.combine(stop_date, stop_time)
 
-        # Filter data
-        filtered_data = data[
-            (data["driver_gender"] == driver_gender) &
-            (data["driver_age"] == driver_age) &
-            (data["stop_duration"] == stop_duration_val) &
-            (data["search_conducted"] == search_conducted_val) &
-            (data["drugs_related_stop"] == drugs_related_stop_val)
-        ]
+        # ---------- RULE BASED FIRST ----------
+        if drugs_related_stop_val == 1:
+            predicted_violation = "Drug Offense"
+            predicted_outcome = "Arrest"
 
-        # Predict
-        if not filtered_data.empty:
-            predicted_outcome = filtered_data["stop_outcome"].mode()[0]
-            predicted_violation = filtered_data["violation_outcome"].mode()[0]
         else:
-            predicted_outcome = "Warning"
-            predicted_violation = "Speeding"
+            # ---------- RELAXED FILTER ----------
+            filtered_data = data[
+                (data["driver_gender"] == driver_gender) &
+                (data["driver_age"].between(driver_age - 5, driver_age + 5)) &
+                (data["stop_duration"] == stop_duration_val)
+                ]
 
+            # If no match, relax even more (only gender match)
+            if filtered_data.empty:
+                filtered_data = data[data["driver_gender"] == driver_gender]
+
+            # FINAL fallback
+            if not filtered_data.empty:
+                predicted_violation = filtered_data["violation_outcome"].mode()[0]
+                predicted_outcome = filtered_data["stop_outcome"].mode()[0]
+            else:
+                predicted_violation = "General Violation"
+                predicted_outcome = "Warning"
+
+        # ---------- Text Summary ----------
         search_text = "A search was conducted" if search_conducted_val else "No search was conducted"
-        drug_text = "Was drug related" if drugs_related_stop_val else "Was not found"
+        drug_text = "It was drug related" if drugs_related_stop_val else "No drugs found"
 
         st.markdown(f"""
-        **Prediction Summary**
-        - Predicted Violation: **{predicted_violation}**
-        - Predicted Stop Outcome: **{predicted_outcome}**
+        ### 🔮 Prediction Summary
 
-        🧚🏻 A {driver_age}-year-old {driver_gender} driver in {country_name} 
-        was stopped at {stop_datetime.strftime('%I:%M %p on %Y-%m-%d')}.  
-        {search_text}, and the stop {drug_text}.  
+        - **Predicted Violation:** {predicted_violation}
+        - **Predicted Stop Outcome:** {predicted_outcome}
+
+        🧚🏻 A {driver_age}-year-old {driver_gender} driver in **{country_name}**  
+        was stopped at **{stop_datetime.strftime('%I:%M %p on %Y-%m-%d')}**.  
+        {search_text}, and the stop: **{drug_text}**.  
         Stop Duration: **{stop_duration_val}**, Vehicle Number: **{vehicle_number}**
         """)
+
 st.markdown("---")  # horizontal line for separation
 
 st.markdown(
